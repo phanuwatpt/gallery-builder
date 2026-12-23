@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A4 Photo Gallery Builder</title>
+    <link rel="icon" type="image/png" href="assets/images/favicon.png">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Albert Sans & IBM Plex Sans Thai -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- html2canvas for PNG Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        /* Editable text box styling - clean & interactive */
+        .wireframe-input {
+            border: 1px dashed transparent;
+            border-radius: 6px;
+            background: transparent;
+            outline: none;
+            transition: background-color 0.2s, border-color 0.2s;
+            font-family: 'Albert Sans', 'IBM Plex Sans Thai', sans-serif;
+            letter-spacing: 0.005em;
+            line-height: 1.5;
+        }
+        .wireframe-input:hover {
+            background-color: #f8fafc;
+            border-color: #cbd5e1;
+        }
+        .wireframe-input:focus {
+            background-color: #ffffff;
+            border-color: #94a3b8;
+        }
+
+        /* Fine-tuned typography & letter spacing */
+        .font-display {
+            font-family: 'Albert Sans', 'IBM Plex Sans Thai', sans-serif;
+            letter-spacing: 0.005em;
+            line-height: 1.5;
+        }
+
+        /* A4 Paper Dimensions & Scaling */
+        .a4-container {
+            background: white;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 8px 10px -6px rgba(0, 0, 0, 0.04);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            margin: 0 auto;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        /* Landscape: 297mm x 210mm */
+        .a4-landscape {
+            width: 297mm;
+            height: 210mm;
+            padding: 14mm 16mm;
+        }
+
+        /* Portrait: 210mm x 297mm */
+        .a4-portrait {
+            width: 210mm;
+            height: 297mm;
+            padding: 16mm 14mm;
+        }
+
+        /* Responsive preview wrapper so A4 fits on smaller screens */
+        .preview-scaler {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            width: 100%;
+            overflow-x: auto;
+            padding: 1.5rem 1rem 3rem 1rem;
+        }
+
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        body {
+            font-family: 'Albert Sans', 'IBM Plex Sans Thai', sans-serif;
+            letter-spacing: 0.005em;
+        }
+
+        /* Image Card styling - borderless */
+        .photo-slot {
+            border: none;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #f8fafc;
+            border-radius: 0;
+            transition: background-color 0.2s, transform 0.15s;
+        }
+        .photo-slot:hover .slot-overlay {
+            opacity: 1;
+        }
+        .photo-slot img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        /* Print Media Styles: Exact A4 output without UI controls */
+        @media print {
+            @page {
+                margin: 0;
+            }
+            body {
+                background: white !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .preview-scaler {
+                padding: 0 !important;
+                margin: 0 !important;
+                overflow: visible !important;
+            }
+            .a4-container {
+                box-shadow: none !important;
+                margin: 0 !important;
+                border: none !important;
+                page-break-after: avoid;
+            }
+            .wireframe-input {
+                border: none !important;
+                background: transparent !important;
+            }
+            .photo-slot {
+                background-color: transparent !important;
+                border: none !important;
+            }
+            .empty-placeholder-text {
+                color: #94a3b8 !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Control Bar (Hidden when printing) -->
+    <header class="no-print sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 py-3 shadow-sm">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-sm">
+                    <i data-lucide="layout-grid" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base font-bold text-slate-900 leading-tight">A4 Gallery Builder</h1>
+                    
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                <!-- Orientation Toggle -->
+                <div class="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200" role="group">
+                    <button id="btnLandscape" onclick="setOrientation('landscape')" 
+                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all bg-white text-slate-900 shadow-sm">
+                        <i data-lucide="rectangle-horizontal" class="w-3.5 h-3.5"></i>
+                        <span>แนวนอน A4</span>
+                    </button>
+                    <button id="btnPortrait" onclick="setOrientation('portrait')" 
+                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all text-slate-600 hover:text-slate-900">
+                        <i data-lucide="rectangle-vertical" class="w-3.5 h-3.5"></i>
+                        <span>แนวตั้ง A4</span>
+                    </button>
+                </div>
+
+                <!-- Grid Columns Selector -->
+                <div class="hidden sm:flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">
+                    <span class="text-xs text-slate-500">จำนวนรูป:</span>
+                    <select id="slotCountSelect" onchange="changeSlotCount(this.value)" class="bg-transparent text-xs font-semibold text-slate-800 outline-none cursor-pointer">
+                        <option value="4">4 รูป</option>
+                        <option value="6">6 รูป</option>
+                        <option value="8" selected>8 รูป (ตามแบบ)</option>
+                        <option value="9">9 รูป</option>
+                        <option value="12">12 รูป</option>
+                    </select>
+                </div>
+
+                <!-- Bulk Upload Button -->
+                <label class="cursor-pointer flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm transition-colors">
+                    <i data-lucide="images" class="w-4 h-4"></i>
+                    <span>เพิ่มหลายรูปพร้อมกัน</span>
+                    <input type="file" id="bulkUploadInput" accept="image/*" multiple class="hidden" onchange="handleBulkUpload(event)">
+                </label>
+
+                <!-- Clear Photos Button -->
+                <button onclick="clearAllPhotos()" title="ล้างรูปภาพทั้งหมด"
+                    class="flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-slate-600 text-xs font-medium transition-colors">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Print / Export PDF Button -->
+                <button onclick="printA4()" 
+                    class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium shadow-sm transition-colors">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>พิมพ์ / PDF</span>
+                </button>
+
+                <!-- Save as PNG Button -->
+                <button id="btnExportPng" onclick="exportAsImage()" 
+                    class="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium transition-colors">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>บันทึกรูป</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 preview-scaler">
+        <!-- A4 Page Canvas -->
+        <div id="a4Sheet" class="a4-container a4-landscape">
+            
+            <!-- HEADER SECTION: Title Box (Left) & Logo Upload (Right) -->
+            <div class="flex items-start justify-between gap-6 w-full shrink-0 mb-5 relative z-20">
+                <!-- Editable Title Box -->
+                <div class="w-[42%] max-w-[360px]">
+                    <input 
+                        type="text" 
+                        id="titleInput"
+                        placeholder="สามารถใส่ชื่อได้" 
+                        value=""
+                        onclick="event.stopPropagation()"
+                        class="wireframe-input font-display w-full px-3.5 py-2 text-[20px] font-medium text-slate-900 placeholder:text-slate-400 cursor-text pointer-events-auto"
+                    >
+                </div>
+
+                <!-- Logo Upload Area -->
+                <div class="relative group flex items-center justify-end min-w-[140px]">
+                    <input type="file" id="logoInput" accept="image/*" class="hidden" onchange="handleLogoUpload(event)">
+                    <button 
+                        onclick="document.getElementById('logoInput').click()"
+                        id="logoPlaceholder"
+                        class="font-display text-[20px] font-normal text-slate-900 hover:text-blue-600 transition-colors flex items-center gap-2 py-1.5 px-2 rounded border border-transparent hover:border-dashed hover:border-blue-400"
+                    >
+                        <span>+เพิ่ม Logo</span>
+                    </button>
+                    <div id="logoPreviewContainer" class="hidden relative cursor-pointer" onclick="document.getElementById('logoInput').click()">
+                        <img id="logoPreviewImg" src="" alt="LOGO" class="max-h-[48px] max-w-[180px] object-contain">
+                        <button onclick="removeLogo(event)" title="ลบโลโก้" 
+                            class="no-print absolute -top-2 -right-2 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm">
+                            <i data-lucide="x" class="w-3 h-3"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- GALLERY GRID SECTION -->
+            <div id="galleryGrid" class="grid grid-cols-4 gap-x-6 gap-y-6 flex-1 items-center content-center my-auto w-full">
+                <!-- Slots will be dynamically rendered here -->
+            </div>
+
+            <!-- FOOTER SECTION: Date Box (Bottom Left) -->
+            <div class="flex items-end justify-between w-full shrink-0 mt-5 relative z-20">
+                <div class="w-[42%] max-w-[360px]">
+                    <input 
+                        type="text" 
+                        id="dateInput"
+                        placeholder="ใส่วันที่ได้ เช่น 23/12/2569" 
+                        value=""
+                        onclick="event.stopPropagation()"
+                        class="wireframe-input font-display w-full px-3.5 py-1.5 text-[14px] font-normal text-slate-600 placeholder:text-slate-400 cursor-text pointer-events-auto"
+                    >
+                </div>
+                <!-- Subtle hint visible only on screen -->
+                <div class="no-print text-[11px] text-slate-400 hidden sm:block">
+                    คลิกที่ช่องรูปเพื่ออัปโหลดทีละรูป หรือลากไฟล์มาวางใส่ได้เลย
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Hidden single-slot file input -->
+    <input type="file" id="singleSlotInput" accept="image/*" class="hidden" onchange="handleSingleSlotUpload(event)">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="no-print fixed bottom-5 right-5 bg-slate-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50 flex items-center gap-2">
+        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toastMsg">ดำเนินการเรียบร้อย</span>
+    </div>
+
+    <!-- Dynamic Print Style Injection -->
+    <style id="dynamicPrintStyle">
+        @media print {
+            @page { size: A4 landscape; margin: 0; }
+        }
+    </style>
+
+    <script>
+        // Application State
+        let state = {
+            orientation: 'landscape', // 'landscape' or 'portrait'
+            slotCount: 8,
+            images: new Array(8).fill(null), // Array of DataURL strings
+            activeSlotIndex: null
+        };
+
+        // Initialize on page load
+        window.onload = function() {
+            // Set today's Thai Buddhist year date as placeholder hint
+            const now = new Date();
+            const day = String(now.getDate()).padStart(2, '0');
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const thaiYear = now.getFullYear() + 543;
+            document.getElementById('dateInput').placeholder = `ใส่วันที่ได้ เช่น ${day}/${month}/${thaiYear}`;
+
+            renderGrid();
+            lucide.createIcons();
+            setupDragAndDrop();
+        };
+
+        // Show notification toast
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = message;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'pointer-events-none');
+            }, 2600);
+        }
+
+        // Switch between A4 Landscape and Portrait
+        function setOrientation(mode) {
+            state.orientation = mode;
+            const sheet = document.getElementById('a4Sheet');
+            const btnLandscape = document.getElementById('btnLandscape');
+            const btnPortrait = document.getElementById('btnPortrait');
+            const printStyle = document.getElementById('dynamicPrintStyle');
+
+            if (mode === 'landscape') {
+                sheet.classList.remove('a4-portrait');
+                sheet.classList.add('a4-landscape');
+                btnLandscape.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all bg-white text-slate-900 shadow-sm";
+                btnPortrait.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all text-slate-600 hover:text-slate-900";
+                printStyle.innerHTML = `@media print { @page { size: A4 landscape; margin: 0; } }`;
+            } else {
+                sheet.classList.remove('a4-landscape');
+                sheet.classList.add('a4-portrait');
+                btnPortrait.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all bg-white text-slate-900 shadow-sm";
+                btnLandscape.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all text-slate-600 hover:text-slate-900";
+                printStyle.innerHTML = `@media print { @page { size: A4 portrait; margin: 0; } }`;
+            }
+
+            renderGrid();
+        }
+
+        // Change total number of image slots
+        function changeSlotCount(countStr) {
+            const newCount = parseInt(countStr, 10);
+            const oldImages = state.images;
+            state.slotCount = newCount;
+            state.images = new Array(newCount).fill(null);
+
+            // Preserve existing uploaded images up to new count
+            for (let i = 0; i < Math.min(oldImages.length, newCount); i++) {
+                state.images[i] = oldImages[i];
+            }
+
+            renderGrid();
+        }
+
+        // Compute optimal grid classes based on orientation and slot count
+        function getGridClasses() {
+            const c = state.slotCount;
+            const isLand = state.orientation === 'landscape';
+
+            if (isLand) {
+                if (c === 4) return 'grid-cols-2 gap-x-10 gap-y-6';
+                if (c === 6) return 'grid-cols-3 gap-x-6 gap-y-6';
+                if (c === 8) return 'grid-cols-4 gap-x-6 gap-y-6';
+                if (c === 9) return 'grid-cols-3 gap-x-6 gap-y-4';
+                if (c === 12) return 'grid-cols-4 gap-x-5 gap-y-4';
+            } else {
+                if (c === 4) return 'grid-cols-2 gap-x-6 gap-y-8';
+                if (c === 6) return 'grid-cols-2 gap-x-6 gap-y-6';
+                if (c === 8) return 'grid-cols-2 gap-x-6 gap-y-5';
+                if (c === 9) return 'grid-cols-3 gap-x-4 gap-y-5';
+                if (c === 12) return 'grid-cols-3 gap-x-4 gap-y-4';
+            }
+            return 'grid-cols-4 gap-6';
+        }
+
+        // Render all photo slots
+        function renderGrid() {
+            const grid = document.getElementById('galleryGrid');
+            grid.className = `grid ${getGridClasses()} flex-1 items-center content-center my-auto w-full`;
+            grid.innerHTML = '';
+
+            // Compute clean aspect ratio for boxes
+            const isLand = state.orientation === 'landscape';
+            const aspectClass = (isLand && state.slotCount === 8) 
+                ? 'aspect-square' 
+                : (isLand ? 'aspect-[4/3]' : 'aspect-square');
+
+            for (let i = 0; i < state.slotCount; i++) {
+                const imgSrc = state.images[i];
+                const slot = document.createElement('div');
+                slot.className = `photo-slot ${aspectClass} w-full cursor-pointer group`;
+                slot.setAttribute('data-index', i);
+                slot.onclick = () => triggerSingleUpload(i);
+
+                if (imgSrc) {
+                    slot.innerHTML = `
+                        <img src="${imgSrc}" alt="รูปที่ ${i + 1}">
+                        <div class="no-print slot-overlay absolute inset-0 bg-black/40 opacity-0 transition-opacity flex items-center justify-center gap-2">
+                            <span class="px-2.5 py-1 bg-white/95 text-slate-900 rounded text-xs font-medium shadow">เปลี่ยนรูป</span>
+                            <button onclick="removeSingleImage(event, ${i})" class="p-1.5 bg-red-500 text-white rounded hover:bg-red-600 shadow" title="ลบรูปนี้">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                    `;
+                } else {
+                    slot.innerHTML = `
+                        <div class="flex flex-col items-center justify-center select-none p-2">
+                            <span class="empty-placeholder-text font-display text-[15px] font-medium text-slate-400 tracking-wide">+เพิ่มรูป</span>
+                        </div>
+                        <div class="no-print slot-overlay absolute inset-0 bg-blue-50/60 opacity-0 transition-opacity flex items-center justify-center">
+                            <span class="px-2.5 py-1 bg-white border border-blue-200 text-blue-600 rounded text-xs font-medium shadow-sm">+ เพิ่มรูป</span>
+                        </div>
+                    `;
+                }
+
+                grid.appendChild(slot);
+            }
+
+            lucide.createIcons();
+        }
+
+        // Trigger file selector for a specific slot
+        function triggerSingleUpload(index) {
+            state.activeSlotIndex = index;
+            const input = document.getElementById('singleSlotInput');
+            input.value = '';
+            input.click();
+        }
+
+        // Handle single slot file upload
+        function handleSingleSlotUpload(event) {
+            const file = event.target.files[0];
+            if (!file || state.activeSlotIndex === null) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                state.images[state.activeSlotIndex] = e.target.result;
+                renderGrid();
+                showToast(`อัปโหลดรูปในช่องที่ ${state.activeSlotIndex + 1} แล้ว`);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Handle bulk multiple image upload
+        function handleBulkUpload(event) {
+            const files = Array.from(event.target.files);
+            if (!files.length) return;
+
+            let emptyIndices = [];
+            for (let i = 0; i < state.slotCount; i++) {
+                if (!state.images[i]) emptyIndices.push(i);
+            }
+
+            // If no empty slots left, overwrite from start
+            let targetIndices = emptyIndices.length > 0 
+                ? emptyIndices 
+                : Array.from({ length: state.slotCount }, (_, i) => i);
+
+            let loadedCount = 0;
+            const toLoad = Math.min(files.length, targetIndices.length);
+
+            files.slice(0, toLoad).forEach((file, idx) => {
+                const slotIndex = targetIndices[idx];
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    state.images[slotIndex] = e.target.result;
+                    loadedCount++;
+                    if (loadedCount === toLoad) {
+                        renderGrid();
+                        showToast(`เพิ่มรูปภาพแล้ว ${toLoad} รูป`);
+                    }
+                };
+                reader.readAsDataURL(file);
+            });
+
+            event.target.value = '';
+        }
+
+        // Remove single image from slot
+        function removeSingleImage(event, index) {
+            event.stopPropagation();
+            state.images[index] = null;
+            renderGrid();
+        }
+
+        // Clear all photos
+        function clearAllPhotos() {
+            const hasImages = state.images.some(img => img !== null);
+            if (!hasImages) return;
+            state.images = new Array(state.slotCount).fill(null);
+            renderGrid();
+            showToast('ล้างรูปภาพทั้งหมดแล้ว');
+        }
+
+        // Handle Logo Upload
+        function handleLogoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('logoPreviewImg').src = e.target.result;
+                document.getElementById('logoPlaceholder').classList.add('hidden');
+                document.getElementById('logoPreviewContainer').classList.remove('hidden');
+                showToast('อัปโหลด LOGO เรียบร้อย');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Remove Logo
+        function removeLogo(event) {
+            event.stopPropagation();
+            document.getElementById('logoPreviewImg').src = '';
+            document.getElementById('logoPreviewContainer').classList.add('hidden');
+            document.getElementById('logoPlaceholder').classList.remove('hidden');
+            document.getElementById('logoInput').value = '';
+        }
+
+        // Drag and Drop files directly onto the A4 sheet
+        function setupDragAndDrop() {
+            const sheet = document.getElementById('a4Sheet');
+            
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                sheet.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            sheet.addEventListener('dragover', () => {
+                sheet.style.outline = '3px dashed #2563eb';
+            });
+
+            sheet.addEventListener('dragleave', () => {
+                sheet.style.outline = 'none';
+            });
+
+            sheet.addEventListener('drop', (e) => {
+                sheet.style.outline = 'none';
+                const dt = e.dataTransfer;
+                const files = Array.from(dt.files).filter(f => f.type.startsWith('image/'));
+                if (files.length === 0) return;
+
+                // Simulate bulk upload event
+                handleBulkUpload({ target: { files: files, value: '' } });
+            });
+        }
+
+        // Print A4
+        function printA4() {
+            window.print();
+        }
+
+        // Export A4 as PNG Image
+        async function exportAsImage() {
+            const btn = document.getElementById('btnExportPng');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = `<span>กำลังบันทึก...</span>`;
+            btn.disabled = true;
+
+            try {
+                const sheet = document.getElementById('a4Sheet');
+                // Temporarily hide .no-print overlays inside sheet
+                const noPrints = sheet.querySelectorAll('.no-print');
+                noPrints.forEach(el => el.style.visibility = 'hidden');
+
+                const canvas = await html2canvas(sheet, {
+                    scale: 2,
+                    useCORS: true,
+                    backgroundColor: '#ffffff'
+                });
+
+                noPrints.forEach(el => el.style.visibility = '');
+
+                const link = document.createElement('a');
+                const titleText = document.getElementById('titleInput').value.trim() || 'gallery-a4';
+                link.download = `${titleText}-${state.orientation}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+
+                showToast('บันทึกรูปภาพเรียบร้อยแล้ว');
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการบันทึกรูป');
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+                lucide.createIcons();
+            }
+        }
+    </script>
+</body>
+</html>
